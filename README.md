@@ -30,13 +30,19 @@ intensiva.
 
 ## Analisar e comparar modelos
 
-Por padrão, se `data/dataset_hoteis_tabular.csv` não existir, o script tenta
-baixar a versão tabular pública usada pelo notebook original. Também é possível
-informar um CSV local:
+Para usar o CSV público no Google Drive, basta executar:
 
 ```bash
 python analise_modelagem.py
-python analise_modelagem.py --dataset /caminho/dataset_hoteis_tabular.csv
+```
+
+Se o arquivo não estiver em `data/dataset_hoteis_tabular.csv`, o script baixa
+essa cópia do Drive automaticamente. A opção `--dataset` é alternativa, apenas
+para quem já tem o CSV salvo em outro local; substitua o exemplo abaixo pelo
+caminho real do arquivo no seu computador:
+
+```bash
+python analise_modelagem.py --dataset "/caminho/real/para/dataset_hoteis_tabular.csv"
 ```
 
 Gráficos, resultados da validação cruzada e artefatos de pré-processamento são
