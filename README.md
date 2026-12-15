@@ -36,14 +36,9 @@ Para usar o CSV público no Google Drive, basta executar:
 python analise_modelagem.py
 ```
 
-Se o arquivo não estiver em `data/dataset_hoteis_tabular.csv`, o script baixa
-essa cópia do Drive automaticamente. A opção `--dataset` é alternativa, apenas
-para quem já tem o CSV salvo em outro local; substitua o exemplo abaixo pelo
-caminho real do arquivo no seu computador:
-
-```bash
-python analise_modelagem.py --dataset "/caminho/real/para/dataset_hoteis_tabular.csv"
-```
+O script baixa o CSV do Drive para `data/dataset_hoteis_tabular.csv`
+automaticamente. Não é necessário baixar ou indicar o caminho do arquivo
+manualmente.
 
 Gráficos, resultados da validação cruzada e artefatos de pré-processamento são
 gravados em `outputs/`. Dados e resultados gerados ficam fora do controle de
