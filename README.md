@@ -30,7 +30,7 @@ Gráficos, resultados da validação cruzada e artefatos de pré-processamento s
 gravados em `outputs/`. Dados e resultados gerados ficam fora do controle de
 versão por padrão.
 
-## Transformar imagens em dados tabulares (apenas informativo. Os dados foram convertido de imagens para numeros usando o script python abaixo.)
+## Transformar imagens em dados tabulares (apenas informativo. Os dados foram convertidos de imagens para numeros usando o script python abaixo.)
 
 Baixe o arquivo ZIP da competição Hotel-ID to Combat Human Trafficking 2022
 no Kaggle e execute:
