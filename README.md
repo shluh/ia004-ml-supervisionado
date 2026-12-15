@@ -14,21 +14,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-## Transformar imagens em dados tabulares
-
-Baixe o arquivo ZIP da competição Hotel-ID to Combat Human Trafficking 2022
-no Kaggle e execute:
-
-```bash
-python transformacao_dados.py --zip-path /caminho/para/arquivo.zip
-```
-
-O script grava a amostra de imagens, o CSV de controle e
-`dataset_hoteis_tabular.csv` em `data/`. Os pesos ImageNet do ResNet50 são
-baixados pelo torchvision na primeira execução. Esta etapa é computacionalmente
-intensiva.
-
-## Analisar e comparar modelos
+## Analisar e comparar modelos (Reprodução)
 
 Para usar o CSV público no Google Drive, basta executar:
 
@@ -43,3 +29,20 @@ manualmente.
 Gráficos, resultados da validação cruzada e artefatos de pré-processamento são
 gravados em `outputs/`. Dados e resultados gerados ficam fora do controle de
 versão por padrão.
+
+## Transformar imagens em dados tabulares (apenas informativo. Os dados foram convertido de imagens para numeros usando o script python abaixo.)
+
+Baixe o arquivo ZIP da competição Hotel-ID to Combat Human Trafficking 2022
+no Kaggle e execute:
+
+```bash
+python transformacao_dados.py --zip-path /caminho/para/arquivo.zip
+```
+
+O script grava a amostra de imagens, o CSV de controle e
+`dataset_hoteis_tabular.csv` em `data/`. Os pesos ImageNet do ResNet50 são
+baixados pelo torchvision na primeira execução. Esta etapa é computacionalmente
+intensiva.
+
+Fonte: **Dataset:** Hotel-ID to Combat Human Trafficking 2022 - FGVC9 (Fonte: [Kaggle](https://www.kaggle.com/competitions/hotel-id-to-combat-human-trafficking-2022-fgvc9))   
+
