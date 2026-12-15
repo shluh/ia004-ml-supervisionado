@@ -1,0 +1,12 @@
+gdown
+matplotlib>=3.9
+numpy
+opencv-python
+pandas
+Pillow
+scikit-learn>=1.2
+scipy
+seaborn
+torch
+torchvision
+tqdm
