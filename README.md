@@ -4,6 +4,10 @@ Scripts Python convertidos dos notebooks da entrega parcial. A etapa de
 transformação cria um CSV tabular a partir das imagens da competição Hotel-ID;
 a etapa de análise faz EDA e compara modelos de classificação multiclasse.
 
+Os notebooks originais da entrega parcial estão em `notebooks-base/`. Seus
+conteúdos foram convertidos e adaptados para os scripts `transformacao_dados.py`
+e `analise_modelagem.py`, respectivamente.
+
 ## Preparação
 
 Use Python 3.10 ou superior e instale as dependências:
