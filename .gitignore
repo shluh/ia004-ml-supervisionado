@@ -3,4 +3,7 @@ __pycache__/
 .DS_Store
 .venv/
 data/
+/dados/
 outputs/
+!/combinacoes_de_testes/outputs/
+!/combinacoes_de_testes/outputs/**

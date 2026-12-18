@@ -2,7 +2,9 @@
 
 import argparse
 import pickle
+import sys
 import warnings
+import zipfile
 from pathlib import Path
 
 import matplotlib
@@ -15,6 +17,7 @@ import pandas as pd
 import seaborn as sns
 from scipy import stats
 from sklearn.compose import ColumnTransformer
+from sklearn.decomposition import PCA
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -30,9 +33,17 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 
-DATASET_FILE_ID = "1PvEU_ZCaYSL-NqgLgdMYB3uFNemYlRKi"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from preparacao_dados.download_dataset import ensure_shared_dataset
+
+
 TARGET = "target_hotel_id"
+EMBEDDING_PREFIX = "resnet_embedding_"
+PCA_COMPONENTS = 5
 SEED = 42
+EXPERIMENT_DIR = Path(__file__).resolve().parent
 
 
 def parse_args():
@@ -40,31 +51,42 @@ def parse_args():
     parser.add_argument(
         "--dataset",
         type=Path,
-        default=Path("data/dataset_hoteis_tabular.csv"),
-        help="CSV to analyze; downloaded from the public Drive file if absent.",
+        default=PROJECT_ROOT / "dados" / "dataset_hoteis_resnet50_2048.zip",
+        help="ZIP archive containing the CSV dataset.",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("outputs"),
+        default=EXPERIMENT_DIR / "outputs",
         help="Directory for plots, model and processed data.",
     )
     return parser.parse_args()
 
 
 def load_dataset(dataset_path):
+    dataset_path = ensure_shared_dataset(dataset_path)
     if not dataset_path.is_file():
-        import gdown
+        raise FileNotFoundError(f"Dataset ZIP not found: {dataset_path}")
 
-        dataset_path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"https://drive.google.com/uc?id={DATASET_FILE_ID}"
-        downloaded_path = gdown.download(
-            url, str(dataset_path), quiet=False
-        )
-        if downloaded_path is None or not dataset_path.is_file():
-            raise RuntimeError(f"Could not download dataset to {dataset_path}")
+    if not zipfile.is_zipfile(dataset_path):
+        raise ValueError(f"Dataset must be a ZIP archive: {dataset_path}")
 
-    df = pd.read_csv(dataset_path)
+    with zipfile.ZipFile(dataset_path) as archive:
+        csv_members = [
+            member
+            for member in archive.infolist()
+            if not member.is_dir()
+            and member.filename.lower().endswith(".csv")
+            and not Path(member.filename).name.startswith("._")
+        ]
+        if len(csv_members) != 1:
+            raise ValueError(
+                f"Expected exactly one CSV in {dataset_path}, found "
+                f"{len(csv_members)}."
+            )
+        with archive.open(csv_members[0]) as csv_file:
+            df = pd.read_csv(csv_file)
+
     df = df.drop(columns=["image_id"], errors="ignore")
     if TARGET not in df.columns:
         raise ValueError(f"Dataset must contain the target column {TARGET!r}")
@@ -79,8 +101,6 @@ def save_plot(fig, output_dir, name):
 
 def explore_data(df, output_dir):
     print("Shape:", df.shape)
-    print("\nTipos de dados:")
-    print(df.dtypes)
 
     missing = pd.DataFrame(
         {
@@ -95,13 +115,25 @@ def explore_data(df, output_dir):
 
     ignore_cols = [TARGET, "hotel_id_grupo"]
     features_df = df.drop(columns=ignore_cols, errors="ignore")
-    numeric_cols = features_df.select_dtypes(include=["number"]).columns.tolist()
+    embedding_cols = [
+        column
+        for column in features_df.columns
+        if column.startswith(EMBEDDING_PREFIX)
+    ]
+    print("\nTipos de dados (sem embeddings):")
+    print(df.drop(columns=embedding_cols).dtypes)
+    numeric_cols = [
+        column
+        for column in features_df.select_dtypes(include=["number"]).columns
+        if column not in embedding_cols
+    ]
     categorical_cols = features_df.select_dtypes(
         include=["object", "category", "bool"]
     ).columns.tolist()
 
     print("\nEstatísticas descritivas — numéricas:")
     print(df[numeric_cols].describe().T.round(2))
+    print(f"\nColunas de embedding ResNet50: {len(embedding_cols)}")
 
     n_cols = min(3, len(numeric_cols))
     n_rows = (len(numeric_cols) + n_cols - 1) // n_cols
@@ -161,7 +193,7 @@ def explore_data(df, output_dir):
         significance = "Significativo" if p_value < 0.05 else "Não significativo"
         print(f"  {column}: H={statistic:.2f}, p={p_value:.4f} — {significance}")
 
-    return numeric_cols, categorical_cols
+    return numeric_cols, categorical_cols, embedding_cols
 
 
 def plot_bivariate_data(df, numeric_cols, output_dir):
@@ -188,7 +220,7 @@ def plot_bivariate_data(df, numeric_cols, output_dir):
     save_plot(fig, output_dir, "analise_bivariada.png")
 
 
-def build_preprocessor(numeric_cols, categorical_cols):
+def build_preprocessor(numeric_cols, categorical_cols, embedding_cols):
     numeric_transformer = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="median")),
@@ -201,16 +233,28 @@ def build_preprocessor(numeric_cols, categorical_cols):
             ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
         ]
     )
+    # O PCA é ajustado pelo Pipeline dentro de cada fold, usando somente o
+    # respectivo subconjunto de treino, sem expor validação ou teste ao ajuste.
+    transformers = [
+        ("num", numeric_transformer, numeric_cols),
+        ("cat", categorical_transformer, categorical_cols),
+    ]
+    if embedding_cols:
+        transformers.append(
+            (
+                "embedding_pca",
+                PCA(n_components=PCA_COMPONENTS, random_state=SEED),
+                embedding_cols,
+            )
+        )
+
     return ColumnTransformer(
-        transformers=[
-            ("num", numeric_transformer, numeric_cols),
-            ("cat", categorical_transformer, categorical_cols),
-        ],
+        transformers=transformers,
         remainder="drop",
     )
 
 
-def model_data(df, numeric_cols, categorical_cols, output_dir):
+def model_data(df, numeric_cols, categorical_cols, embedding_cols, output_dir):
     X = df.drop(columns=[TARGET, "hotel_id_grupo"], errors="ignore")
     y = df[TARGET]
     X_train, X_test, y_train, y_test = train_test_split(
@@ -221,7 +265,9 @@ def model_data(df, numeric_cols, categorical_cols, output_dir):
         stratify=y,
     )
 
-    preprocessor = build_preprocessor(numeric_cols, categorical_cols)
+    preprocessor = build_preprocessor(
+        numeric_cols, categorical_cols, embedding_cols
+    )
     models = {
         "Logistic Regression": LogisticRegression(max_iter=1000, random_state=SEED),
         "KNN": KNeighborsClassifier(n_neighbors=7),
@@ -301,6 +347,15 @@ def model_data(df, numeric_cols, categorical_cols, output_dir):
     y_pred = best_pipeline.predict(X_test)
     y_proba = best_pipeline.predict_proba(X_test)
     print(f"\nMelhor modelo (CV): {best_name}")
+    if embedding_cols:
+        fitted_pca = best_pipeline.named_steps["preprocessor"].named_transformers_[
+            "embedding_pca"
+        ]
+        explained_variance = fitted_pca.explained_variance_ratio_.sum()
+        print(
+            f"Variância explicada pelos {PCA_COMPONENTS} componentes: "
+            f"{explained_variance:.2%}"
+        )
     print("\n=== Avaliação no conjunto de teste ===")
     print(classification_report(y_test, y_pred, zero_division=0))
     test_auc = roc_auc_score(
@@ -339,9 +394,13 @@ def main():
     args = parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     df = load_dataset(args.dataset)
-    numeric_cols, categorical_cols = explore_data(df, args.output_dir)
+    numeric_cols, categorical_cols, embedding_cols = explore_data(
+        df, args.output_dir
+    )
     plot_bivariate_data(df, numeric_cols, args.output_dir)
-    model_data(df, numeric_cols, categorical_cols, args.output_dir)
+    model_data(
+        df, numeric_cols, categorical_cols, embedding_cols, args.output_dir
+    )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Convert the Hotel-ID image archive into a tabular dataset."""
+"""Converte imagens do Hotel-ID em atributos tabulares e embeddings ResNet50."""
 
 import argparse
 import zipfile
@@ -11,11 +11,15 @@ import torch
 import torchvision.models as models
 import torchvision.transforms as transforms
 from PIL import Image
-from sklearn.decomposition import PCA
 from tqdm import tqdm
 
 
+EMBEDDING_PREFIX = "resnet_embedding_"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
 def parse_args():
+    """Define os caminhos do ZIP de entrada e dos arquivos gerados."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--zip-path",
@@ -26,13 +30,14 @@ def parse_args():
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("data"),
+        default=PROJECT_ROOT / "dados",
         help="Directory for extracted images and generated CSV files.",
     )
     return parser.parse_args()
 
 
 def get_image_metadata(zip_path):
+    """Lista as imagens de treino e extrai hotel e nome do arquivo."""
     records = []
     with zipfile.ZipFile(zip_path) as archive:
         for path in archive.namelist():
@@ -53,6 +58,7 @@ def get_image_metadata(zip_path):
 
 
 def sample_images(metadata, sample_size=40, hotel_count=50):
+    """Seleciona os hotéis mais frequentes e uma amostra equilibrada por hotel."""
     top_hotels = metadata["hotel_id"].value_counts().head(hotel_count).index
     filtered = metadata[metadata["hotel_id"].isin(top_hotels)]
     hotel_counts = filtered.groupby("hotel_id").size()
@@ -71,6 +77,7 @@ def sample_images(metadata, sample_size=40, hotel_count=50):
 
 
 def extract_sample(zip_path, sample, output_dir):
+    """Extrai do ZIP somente as imagens selecionadas e salva os metadados."""
     image_dir = output_dir / "sample_images"
     image_dir.mkdir(parents=True, exist_ok=True)
     target_paths = set(sample["zip_path"])
@@ -85,23 +92,22 @@ def extract_sample(zip_path, sample, output_dir):
 
 
 def get_dominant_color_name(blue, green, red):
-    if red > 180 and green > 180 and blue > 180:
-        return "Branco/Claro"
-    if red < 70 and green < 70 and blue < 70:
-        return "Escuro/Preto"
-    if red > green + 25 and red > blue + 25:
-        return "Tons_Quentes_Vermelho"
-    if blue > red + 20 and blue > green + 20:
-        return "Tons_Frios_Azul"
+    """Classifica a cor média da imagem em uma categoria descritiva."""
+    if red > 180 and green > 180 and blue > 180: return "Branco/Claro"
+    if red < 70 and green < 70 and blue < 70: return "Escuro/Preto"
+    if red > green + 25 and red > blue + 25: return "Tons_Quentes_Vermelho"
+    if blue > red + 20 and blue > green + 20: return "Tons_Frios_Azul"
     return "Neutro/Bege_Madeira"
 
 
 def extract_features(sample, image_dir):
+    """Extrai atributos visuais e embeddings ResNet50 para a modelagem."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     resnet = models.resnet50(weights=models.ResNet50_Weights.DEFAULT)
     resnet = torch.nn.Sequential(*list(resnet.children())[:-1]).to(device)
     resnet.eval()
 
+    # Redimensiona e normaliza as imagens conforme o pré-treino ImageNet da ResNet50.
     preprocess = transforms.Compose(
         [
             transforms.Resize((224, 224)),
@@ -123,12 +129,14 @@ def extract_features(sample, image_dir):
         if image_bgr is None:
             continue
 
+        # Calcula características tradicionais da imagem mantidas na versão anterior.
         height, width, _ = image_bgr.shape
         image_gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         image_hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
         edges = cv2.Canny(image_gray, 100, 200)
         blue, green, red = np.mean(image_bgr, axis=(0, 1))
 
+        # Gera o vetor ResNet50 de 2048 dimensões; a seleção ocorre na modelagem.
         pil_image = Image.fromarray(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB))
         input_tensor = preprocess(pil_image).unsqueeze(0).to(device)
         with torch.no_grad():
@@ -141,7 +149,6 @@ def extract_features(sample, image_dir):
         records.append(
             {
                 "image_id": row["image_id"],
-                "hotel_id_grupo": f"H_{str(row['hotel_id'])[:2]}",
                 "orientacao_foto": orientation,
                 "paleta_cor_dominante": get_dominant_color_name(
                     blue, green, red
@@ -160,14 +167,24 @@ def extract_features(sample, image_dir):
     if not records:
         raise ValueError(f"No readable images found in {image_dir}")
 
+    # Associa cada embedding à linha correspondente e o mantém como colunas numéricas.
+    # A seleção de embeddings ocorre no pipeline de modelagem dentro de cada fold.
     features = pd.DataFrame(records)
-    pca = PCA(n_components=5, random_state=42)
-    pca_features = pca.fit_transform(np.asarray(embeddings))
-    for index in range(5):
-        features[f"visual_pca_{index + 1}"] = np.round(pca_features[:, index], 4)
+    embedding_matrix = np.asarray(embeddings)
+    if len(features) != len(embedding_matrix):
+        raise RuntimeError("The number of image records and embeddings does not match.")
 
+    embedding_columns = [
+        f"{EMBEDDING_PREFIX}{index + 1:04d}"
+        for index in range(embedding_matrix.shape[1])
+    ]
+    embedding_df = pd.DataFrame(embedding_matrix, columns=embedding_columns)
+    features = pd.concat([features.reset_index(drop=True), embedding_df], axis=1)
+
+    # Mantém os valores ausentes artificiais nas características não-embedding,
+    # permitindo que o pré-processador os trate durante a validação.
     np.random.seed(42)
-    for column in ["paleta_cor_dominante", "saturacao_media", "visual_pca_1"]:
+    for column in ["paleta_cor_dominante", "saturacao_media"]:
         mask = np.random.rand(len(features)) < 0.05
         features.loc[mask, column] = np.nan
 
@@ -175,6 +192,7 @@ def extract_features(sample, image_dir):
 
 
 def main():
+    """Executa a extração e grava a tabela de atributos."""
     args = parse_args()
     if not args.zip_path.is_file():
         raise FileNotFoundError(f"Dataset ZIP not found: {args.zip_path}")
@@ -192,7 +210,7 @@ def main():
     dataset.to_csv(output_path, index=False)
     print("Tabela gerada com sucesso! Dimensões:", dataset.shape)
     print("Valores faltantes por coluna:")
-    print(dataset.isnull().sum())
+    print(dataset.isnull().sum()[dataset.isnull().sum() > 0])
     print(f"Dataset salvo em: {output_path}")
 
 

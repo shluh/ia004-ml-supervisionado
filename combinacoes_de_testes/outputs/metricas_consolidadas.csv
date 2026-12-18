@@ -1,0 +1,11 @@
+teste,etapa,modelo,k,normalizacao,C,acuracia_media,acuracia_desvio_padrao,precisao_macro_media,precisao_macro_desvio_padrao,recall_macro_media,recall_macro_desvio_padrao,f1_macro_media,f1_macro_desvio_padrao,auc_roc_ovr_macro_media,auc_roc_ovr_macro_desvio_padrao
+Teste 001 — PCA-5,validacao_cruzada,Logistic Regression,,,,0.255,0.0135,0.2281,0.0146,0.255,0.0106,0.2251,0.0078,0.8462,0.0157
+Teste 001 — PCA-5,teste,Logistic Regression,,,,0.2575,,0.2516544909339027,,0.2575,,0.2377942336914069,,0.8548469387755102,
+Teste 002 — PCA-200,validacao_cruzada,Logistic Regression,,,,0.6775,0.022,0.6981,0.0165,0.6778,0.0215,0.6715,0.0218,0.9631,0.0041
+Teste 002 — PCA-200,teste,Logistic Regression,,,,0.7,,0.7045144300144299,,0.7,,0.6931150670794634,,0.9705803571428571,
+Teste 003 — embeddings completos,validacao_cruzada,Logistic Regression,,,,0.7113,0.0183,0.7296,0.0089,0.7119,0.0174,0.7059,0.0181,0.9689,0.0044
+Teste 003 — embeddings completos,teste,Logistic Regression,,,,0.725,,0.7314300144300144,,0.725,,0.7194860945727818,,0.9763966836734693,
+Teste 004 — ANOVA,validacao_cruzada,Logistic Regression,2048,,,0.7113,0.0183,0.7296,0.0089,0.7119,0.0174,0.7059,0.0181,0.9689,0.0044
+Teste 004 — ANOVA,teste,Logistic Regression,2048,,,0.725,,0.7314300144300144,,0.725,,0.7194860945727818,,0.9763966836734693,
+Teste 005 — ANOVA e comparação L2,validacao_cruzada,Logistic Regression,all,Sem normalização,10.0,0.7156,0.0171,0.7332,0.0118,0.7165,0.016,0.7109,0.0157,0.971,0.003
+Teste 005 — ANOVA e comparação L2,teste,Logistic Regression,all,Sem normalização,10.0,0.7375,,0.74305772005772,,0.7375,,0.7330013003852013,,0.977952806122449,
